@@ -1,0 +1,205 @@
+/* Compact shared docs shell with the current marketing palette and controls.
+   Preserve 64px docs navigation and 40px announcement contribution. */
+html:has(.docs-nav-frame) { --docs-header-height: 64px; }
+html:not([data-announcement-dismissed='true']):has(.docs-nav-frame [data-announcement]) { --docs-header-height: 104px; }
+.docs-nav-frame {
+  left: 0;
+  background: #0a0a0a;
+}
+.docs-nav-frame > .docs-navbar-header {
+  height: 64px;
+  padding-inline: 32px;
+  background: var(--background);
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  box-shadow: none;
+  transition: border-radius 200ms ease, background-color 200ms ease;
+}
+html:not([data-announcement-dismissed='true']) .docs-nav-frame:has([data-announcement]) > .docs-navbar-header {
+  border-radius: 12px 12px 0 0;
+}
+@media (max-width: 1279px) {
+  html .docs-nav-frame:has(.docs-navbar-menu[open]) > .docs-navbar-header {
+    border-radius: 0;
+  }
+}
+.docs-nav-frame > .docs-navbar-header > .docs-navbar-inner {
+  max-width: 1536px;
+}
+.docs-navbar-brand { gap: 12px; }
+.docs-navbar-mobile-panel {
+  padding: 12px 24px 20px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0 0 24px 24px;
+  box-shadow: var(--shadow-medium);
+}
+.docs-navbar-mobile-link { padding-inline: 8px; }
+.docs-navbar-mobile-link svg { color: var(--muted-foreground); }
+
+/* The in-page mobile drawer shares the desktop sidebar's typography. */
+.docs-sidebar-drawer { font-family: var(--font-sans); color: var(--foreground); }
+.docs-sidebar-drawer p,
+.docs-sidebar-drawer h3,
+.docs-sidebar-drawer summary { font-weight: 400; }
+.docs-sidebar-drawer h2 {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .025em;
+  text-transform: none;
+}
+.docs-sidebar-drawer .docs-sidebar-drawer-title {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 24px;
+  letter-spacing: 0;
+}
+.docs-sidebar-drawer #sidebar-container { min-height: 0; }
+.docs-sidebar-drawer #sidebar-container > div { padding-left: 16px; padding-right: 20px; }
+.docs-sidebar-drawer a p { color: var(--foreground); }
+.docs-sidebar-drawer a[aria-current='page'] p { font-weight: 500; }
+.docs-sidebar-drawer a:focus-visible,
+.docs-sidebar-drawer summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+@layer utilities {
+  html .docs-sidebar-drawer {
+    top: var(--docs-header-height) !important;
+    height: calc(100dvh - var(--docs-header-height)) !important;
+  }
+}
+
+.docs-nav-frame [data-announcement] {
+  position: relative;
+  isolation: isolate;
+  height: 40px;
+  width: 100%;
+  overflow: hidden;
+  background: #0a0a0a;
+  color: #fff;
+  border: 0;
+  font-family: Inter, Arial, sans-serif;
+}
+html[data-announcement-dismissed='true'] .docs-nav-frame [data-announcement] { display: none; }
+.docs-nav-frame [data-announcement] > a {
+  display: block;
+  height: 100%;
+  width: 100%;
+  color: #fff;
+  background: transparent;
+}
+.docs-nav-frame [data-announcement] > a > span:first-child {
+  display: flex;
+  height: 100%;
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.docs-nav-frame [data-announcement] > a > span:first-child > span:first-child {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  background: transparent;
+  color: #fff;
+  font: 400 14px/20px var(--font-sans);
+}
+.docs-nav-frame [data-announcement] > a > span:first-child > span:nth-child(2) {
+  color: #fff;
+  font: 400 14px/20px var(--font-sans);
+  white-space: nowrap;
+}
+.docs-nav-frame [data-announcement] > a > span:first-child > span:nth-child(3) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  background: transparent;
+  color: #fff;
+  font: 400 14px/20px var(--font-sans);
+  white-space: nowrap;
+}
+.docs-nav-frame [data-announcement] > a > span:first-child > span:nth-child(3) svg { display: block; width: 16px; height: 16px; }
+.docs-nav-frame [data-announcement] > button {
+  position: absolute;
+  /* Center in the compact docs announcement. */
+  top: 50%;
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+.docs-nav-frame [data-announcement] > button:hover { background: #333; }
+.docs-nav-frame [data-announcement] > a:focus-visible,
+.docs-nav-frame [data-announcement] > button:focus-visible { outline: 2px solid #fff; }
+.docs-nav-frame [data-announcement] > a:focus-visible { outline-offset: -4px; }
+.docs-nav-frame [data-announcement] > button:focus-visible { outline-offset: 2px; }
+@media (max-width: 640px) {
+  .docs-nav-frame [data-announcement] > a > span:first-child > span:nth-child(3) { display: none; }
+  .docs-nav-frame [data-announcement] > a > span:first-child > span:nth-child(2) {
+    min-width: 0;
+    white-space: normal;
+    text-align: center;
+    line-height: 18px;
+  }
+}
+@media (max-width: 639px) {
+  .docs-nav-frame > .docs-navbar-header { padding-inline: 16px; }
+  .docs-navbar-inner { gap: 16px; }
+  .docs-navbar-brand { gap: 10px; }
+  .docs-navbar-mobile-panel { padding-inline: 16px; }
+  .docs-nav-frame [data-announcement] > a > span:first-child { padding-inline: 40px; }
+  .docs-nav-frame [data-announcement] > button { right: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .docs-nav-frame > .docs-navbar-header,
+  .docs-navbar-mobile-link { transition: none; }
+}
+
+.docs-nav-frame [data-announcement] > a > span:first-child > span:first-child { border: 0; text-transform: none; letter-spacing: normal; }
+.docs-nav-frame [data-announcement] .announcement-shimmer { animation: none; background: none; -webkit-text-fill-color: currentColor; }
+.docs-nav-frame [data-announcement] .announcement-shimmer::after { content: none; }
+.docs-nav-frame [data-announcement] > a:hover { background: transparent; }
+.docs-nav-frame [data-announcement] > a:is(:hover, :focus-visible) > span:first-child > span:nth-child(3) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 640px) {
+  .docs-nav-frame [data-announcement] > a:is(:hover, :focus-visible) .announcement-shimmer {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+/* Local hooks style shared controls without duplicating their implementation. */
+.docs-navbar-link, .docs-navbar-github, .docs-navbar-menu > summary {
+  border-radius: var(--docs-control-radius);
+}
+.docs-navbar-github {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding-inline: 16px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: 525 14px/20px var(--font-heading);
+  text-decoration: none;
+  transition: background-color 150ms ease;
+}
+.docs-navbar-github:hover { background: var(--primary-hover); }
+.docs-navbar-github:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .docs-navbar-github { transition: none; }
+}

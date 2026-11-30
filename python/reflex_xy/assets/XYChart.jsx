@@ -83,10 +83,25 @@ function xySocket() {
   });
   sharedSocket.on("connect", () => dbg("xy namespace connected"));
   sharedSocket.on("connect_error", (e) => dbg("xy connect_error", String(e)));
+  // Reflex 0.10 pre-creates the shared manager with autoConnect: false.
+  // Activate this namespace explicitly; io() inherits the manager's setting
+  // even when the app plane has already opened its transport. An active
+  // legacy socket may already have its CONNECT packet in flight.
+  if (!sharedSocket.active) sharedSocket.connect();
   return sharedSocket;
 }
 
 let nextMountId = 1;
+
+// Drop a mount's `window.__xy_views` entry on unmount. The key is the one the
+// mount captured when its effect ran (never a re-read of the DOM ref, which
+// React has already cleared by cleanup time), and the entry is removed only
+// while it still holds this mount's view, so a later mount reusing the same
+// id is never evicted by an earlier mount's cleanup.
+function releaseViewKey(key, view) {
+  const views = window.__xy_views;
+  if (views && view && views.get(key) === view) views.delete(key);
+}
 
 // Reflex owns the mount's CSS dimensions. Payload dimensions are useful for
 // standalone exports, but inside a component they must follow that mount or a
@@ -178,6 +193,22 @@ const axisLayoutSpec = (spec) => {
   );
 };
 
+// Python keeps `loc` concrete even for automatic placement so static exports
+// and browsers without a readable marks surface have a deterministic fallback.
+// That concrete answer is data-dependent, not constructor-owned chrome: when
+// `auto_loc="best"` remains active, a loc-only change must stay on the
+// updatePayload path instead of destroying and remounting ChartView.
+const mountedLegendSpec = (legend, coords) => {
+  if (!legend || typeof legend !== "object" || Array.isArray(legend)) return legend ?? null;
+  const automatic =
+    String(legend.auto_loc || "").trim().toLowerCase() === "best" &&
+    !Array.isArray(legend.anchor) &&
+    coords !== "polar";
+  if (!automatic) return legend;
+  const { loc: _concreteFallback, ...mounted } = legend;
+  return mounted;
+};
+
 // updatePayload owns new axes/ranges, trace buffers, marks, annotations,
 // tooltip content, and animation. The fields below instead determine DOM
 // topology or layout built only by the ChartView constructor. Projecting just
@@ -188,8 +219,9 @@ const mountedChromeSpec = (spec) => ({
   title: spec?.title ?? null,
   padding: spec?.padding ?? null,
   show_legend: spec?.show_legend !== false,
-  legend: spec?.legend ?? null,
-  extra_legends: spec?.extra_legends ?? null,
+  legend: mountedLegendSpec(spec?.legend, spec?.coords),
+  extra_legends: spec?.extra_legends?.map((legend) =>
+    mountedLegendSpec(legend, spec?.coords)) ?? null,
   legend_traces: (spec?.traces || []).map(legendTraceSpec),
   colorbar: spec?.colorbar ?? null,
   has_density_badges: (spec?.traces || []).some((trace) => trace?.tier === "density"),
@@ -374,6 +406,8 @@ export function XYChart(props) {
   useEffect(() => {
     const el = elRef.current;
     if (!src || !el) return undefined;
+    // Registry key captured once per mount: React clears DOM refs before
+    // passive effect cleanup, so cleanup must not re-read outerRef.
     const key = outerRef.current?.id || `src:${src}`;
     let view = null;
     let cancelled = false;
@@ -405,8 +439,8 @@ export function XYChart(props) {
       controller.abort();
       reclaimTooltipSlot();
       if (view) view.destroy();
+      releaseViewKey(key, view);
       view = null;
-      window.__xy_views?.delete(key);
       el.removeEventListener("xy:view_change", handleViewChange);
       el.replaceChildren();
     };
@@ -419,6 +453,10 @@ export function XYChart(props) {
     if (!liveToken || src || !el) return undefined;
     const socket = xySocket();
     const mid = `m${nextMountId++}`;
+    // Debug/e2e registry key, captured once for this live mount. React nulls
+    // DOM refs before passive effect cleanup, so re-reading outerRef there
+    // would fall back to `mid` and leak the id-keyed entry (issue #548).
+    const viewKey = outerRef.current?.id || mid;
     let view = null;
     let destroyed = false;
     let clickSeq = 0;
@@ -799,7 +837,7 @@ export function XYChart(props) {
       restoreSelectionMask(selectionMaskRequest);
       // Debug/e2e handle (same spirit as the standalone example's
       // window.xyLiveDrilldown): headless probes assert on live views.
-      (window.__xy_views ||= new Map()).set(outerRef.current?.id || mid, view);
+      (window.__xy_views ||= new Map()).set(viewKey, view);
       replayPendingStatePushes(nextPayloadVersion);
     };
 
@@ -980,8 +1018,8 @@ export function XYChart(props) {
       }
       reclaimTooltipSlot();
       if (view) view.destroy();
+      releaseViewKey(viewKey, view);
       view = null;
-      window.__xy_views?.delete(outerRef.current?.id || mid);
       el.replaceChildren();
     };
   }, [liveToken, src]);

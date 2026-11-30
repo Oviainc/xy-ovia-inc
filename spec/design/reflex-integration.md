@@ -105,6 +105,37 @@ network tab, two namespaces inside it. React effect ordering means the chart
 often connects first; mirroring the options exactly is what makes that safe
 (the backend sees an identical connection either way).
 
+The wrapper explicitly calls `connect()` on the newly created namespace if it
+is not already active, after installing its diagnostic listeners. It must not rely on the manager's
+`autoConnect`: Reflex 0.10 creates a warm manager with `autoConnect: false`,
+and namespace construction inherits that setting even after its transport is
+open. The public `active` guard avoids sending a second CONNECT while an older
+auto-connecting manager already has the namespace handshake in flight. It
+also preserves XY-first creation and does not change the manager options.
+The cached-socket path does not call `connect()` again, so mounting another
+chart during an app-managed disconnect cannot reopen the transport early.
+`tests/test_reflex_socket_connection.py` exercises the shipped wrapper with
+real Socket.IO peers for both creation orders, warm/open/legacy managers,
+binary payload dispatch, repeated mounts, cleanup, and app-owned reconnects.
+
+**Unmount releases the view.** Each mount registers its view in the
+`window.__xy_views` debug/e2e registry under the element `id`, falling back to
+the live mount id (`m<n>`) or `src:<url>` for anonymous mounts. The key is
+captured once when the mount's effect runs and reused verbatim at cleanup:
+React detaches DOM refs (object refs nulled, callback refs called with `null`)
+*before* passive effect cleanup, so re-reading the wrapper ref at teardown
+would fall back to the mount id and leave the destroyed, id-keyed view behind
+(issue #548). Cleanup deletes the entry only while it still holds that
+mount's view, so a newer mount reusing the id is never evicted. The socket
+gate detaches every ref before running cleanup — matching React's order — and
+asserts the registry is empty after the last unmount, for named and
+anonymous live mounts (the shared app transport stays connected after they
+unmount) and for static `src` mounts (which never open the data plane); a
+same-key case pins that an older mount's
+cleanup leaves the newer view registered. The browser smoke settles the
+registry before the cond toggle, then requires exact counts both ways with the
+board released.
+
 Reflex owns reconnection: its `reconnect()` reopens the shared manager, our
 namespace socket re-CONNECTs automatically, and every mounted chart re-`sub`s
 on the `connect` event.

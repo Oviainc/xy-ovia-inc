@@ -1,14 +1,166 @@
 # Changelog
 
-All notable changes to **xy** are documented here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
-adheres to [Semantic Versioning](https://semver.org/) once `1.0.0` ships;
-pre-1.0, minor versions may contain breaking changes (see the stability table
-in the README).
+All notable changes to **xy** are documented here. The project adheres to
+[Semantic Versioning](https://semver.org/) once `1.0.0` ships; pre-1.0, minor
+versions may contain breaking changes (see the stability table in the README).
 
-## [Unreleased]
+This file is generated, and it is the release trigger: a version heading with no
+matching git tag is what makes the pipeline build and publish that version.
+Do not add or edit a version heading by hand — write a news fragment under
+`news/` instead (`make news NAME=1234.feature.md`), and the *Dispatch release*
+workflow materializes the pending fragments into a new section with
+[towncrier](https://towncrier.readthedocs.io/). See
+[`spec/process/production-readiness.md`](spec/process/production-readiness.md).
 
-## [0.0.6] - 2026-08-07
+<!-- towncrier release notes start -->
+
+## v0.0.9 (2026-11-05)
+
+### Features
+
+- Added opt-in Matplotlib 3.11 compatibility for `xy.pyplot`, including a fallback-free XY backend, live canvases, and a hash-locked gallery acceptance contract, while keeping the high-performance native frontend as the default. ([#413](https://github.com/reflex-dev/xy/issues/413))
+- Added `xy.legend(loc="outside top")`, a legend band above the plot that never covers data: the plot shrinks to make room, and entries use as many columns as fit the width before wrapping into rows. `loc="best"` now moves the legend into that band on its own when every position inside the plot would cover marks — stacked areas, many series, and bars that reach the axis maximum — and stays inside whenever a corner is empty. Matplotlib's `"outside upper center"` spelling is accepted too, the browser and the SVG/PNG/PDF exports wrap the same entries into the same rows, and `xy.pyplot`'s `legend(loc="best")` keeps Matplotlib's in-plot behavior. ([#544](https://github.com/reflex-dev/xy/issues/544))
+
+### Bug Fixes
+
+- `xy.x_axis(show=False)` and `xy.y_axis(show=False)` now collapse the axis's
+  layout slot instead of painting an invisible axis in a gutter it still
+  occupies. With `padding=0` a chart whose axes are switched off reaches the
+  container edge — the sparkline case the axes docs describe — rather than
+  sitting 25 px in, and a hidden right-side axis no longer reserves its flat
+  54 px. Without an authored `padding` the label-aware default margins still
+  apply, as they always have; what changes is that a hidden axis no longer adds
+  its own gutter on top. The visibility shorthands compile to transparent paints
+  rather than to a flag, and the browser was measuring that invisible text back
+  into the gutter; the SVG and PNG exporters already skipped it on the left, so
+  the same chart exported flush and rendered inset. Both renderers now ask the
+  same question about the paint, on every side. `tick_label_strategy="off"` now
+  claims no tick-label room, the way `"none"` already did, while keeping the room
+  for the title it still draws — `"none"` suppresses that title too. Outward tick
+  marks answer to no text paint at all, so an axis that draws only those keeps
+  its band. A gutter is kept for an axis title only where a title is actually
+  drawn — not under
+  `tick_label_strategy="none"`, which suppresses the title as well, and not for an
+  `inside_*` title, which is drawn over the plot. Polar charts read the same
+  rules: switching the angular labels off reclaims the disc's inset whichever
+  switch does it, and the radial and angular titles keep their gutters only while
+  they are drawn. Ordinary untitled axes retain their previous text gutters;
+  outside titles can raise the measured band.
+  Initial browser layout resolves CSS axis paints against the styled chart root,
+  avoiding a startup crash for named colors, `transparent`, and `rgba()` paints.
+  Charts created while detached also refresh their gutters and chrome bounds on
+  connection, before rendering the first connected frame. Theme refreshes also
+  remeasure connected charts when CSS axis paints become visible or hidden.
+  Refreshes during WebGL context loss preserve the last frame and apply the
+  updated theme and gutters before the first restored frame.
+  Static exports also collapse hidden top axes, reserve right-facing tick marks
+  and their colorbar clearance, and keep minor-tick reservations on their authored
+  side when major marks use the opposite edge. ([#522](https://github.com/reflex-dev/xy/issues/522))
+- Files written by `to_html(path)`, `to_svg(path)`, `write_image`, `write_images`
+  and facet exports now get the same permissions as any other new file (normally
+  `rw-r--r--`), and an existing POSIX file keeps its ordinary permission bits
+  and group when possible.
+  Linux replacements also retain the existing access ACL; failed permission
+  adjustments leave the export private. Exports were previously created owner-only (`rw-------`), so a web server or another user could not read them.
+
+  Filesystems without ACL support also retain ordinary permission bits on replacement. ([#525](https://github.com/reflex-dev/xy/issues/525))
+- Fixed `xy.pyplot.fill_between` raising a `TypeError` when passed `datetime`, `datetime64`, or masked date sequences. Standalone datetime fills now render calendar tick labels without requiring a line overlay.
+  Shared x axes also retain calendar ticks when only one panel contains dates and refresh after date fills are added or removed. Removing a split fill now removes every polygon, including masked and interpolated regions.
+  Date-axis inference no longer retains the original date container or changes when the caller later mutates it. ([#532](https://github.com/reflex-dev/xy/issues/532))
+- Vertical category axes now label every category that fits, spacing labels 1.6 times the tick-label font size apart instead of one label per 45 px, so a horizontal bar chart at a dashboard height no longer skips every other row. Very tall category axes now spread at most 200 labels across every category instead of stopping after the first 200. A short centred chart title on a small card no longer wraps into extra lines and loses its first line above the chart. ([#545](https://github.com/reflex-dev/xy/issues/545))
+- `reflex_xy`: unmounting a chart (conditional rendering, client navigation) now releases its view from the `window.__xy_views` registry; previously React's ref teardown left destroyed views behind. ([#548](https://github.com/reflex-dev/xy/issues/548))
+- `xy.pyplot` native mode now keeps calendar coordinates for pandas datetime-indexed `Series.plot()` / `DataFrame.plot()` under pandas 3.1, whose plotting paths pass raw period or business-day ordinals: daily, monthly, hourly and business-day indexes land on the native time axis in milliseconds since the epoch, while unrelated numeric overlays keep their units. pandas' minor period tickers are now ignored like its major ones, so PNG export no longer fails with `NotImplementedError`. ([#549](https://github.com/reflex-dev/xy/issues/549))
+
+### Performance
+
+- Reduced-motion density replies now upload log-u8 count grids directly instead of decoding and re-encoding them before GPU upload. ([#369](https://github.com/reflex-dev/xy/issues/369))
+- Fan out M4 decimation and uniform histograms from 128k rows while keeping clustered-line and high-bin-count workloads efficient. ([#424](https://github.com/reflex-dev/xy/issues/424))
+- Long line and area charts decimate faster. When pixel columns average 8 or more rows, M4 now scans one column's rows at a time instead of updating a per-row state machine, with SIMD (the `argminmax` crate) for columns of 32 rows or more. Deep zooms keep the per-row loop. On one core, the decimation kernel is 3–9× faster at 1M points, the first payload of a 1M-point line chart is prepared 1.2–1.6× faster, and zooming into 10% of it re-decimates about 2× faster. The decimated rows do not change. ([#535](https://github.com/reflex-dev/xy/issues/535))
+
+### Miscellaneous
+
+- Scope pull-request CI to affected checks, require explicit compatibility changes for pyplot jobs, and reuse a verified Linux wheel across compatible gallery, reference, benchmark, Python-floor, and Linux x64 packaging jobs. Skip advisory benchmarks on CI-only PRs and avoid repeated system-package downloads when setting up the methodology browser. Run Rust, Python, browser integration, and blocking regression checks in independent parallel jobs. Disable persisted CI checkout credentials and pin the CI/CodSpeed tool versions and CodSpeed action commit. Use a digest-pinned prebuilt Playwright image for cross-browser conformance and skip CodSpeed on CI-only PRs. ([#539](https://github.com/reflex-dev/xy/issues/539))
+- Download and cache a pinned, hash-verified Ubuntu FFmpeg package bundle once per CI run and share it across all eight standard gallery shards, replacing repeated package-server installs with offline restoration. ([#541](https://github.com/reflex-dev/xy/issues/541))
+
+
+## v0.0.8 (2026-10-13)
+
+### Bug Fixes
+
+- Connect the XY chart namespace explicitly when Reflex 0.10 pre-creates the shared Socket.IO manager with auto-connect disabled, restoring live chart rendering. ([#526](https://github.com/reflex-dev/xy/issues/526))
+
+
+## v0.0.7 (2026-08-26)
+
+### Features
+
+- Unanchored Cartesian legends now use content-aware placement when `loc` is set
+  to `"best"`. The initial static decision measures the legend against bounded
+  line, area, scatter, bar, and annotation geometry, while the browser remeasures
+  rendered pixels after responsive resize and settled view changes.
+  Initial/static placement takes the exact minimum with canonical tie order; after
+  the browser establishes a live winner, a five-percentage-point hysteresis keeps
+  near-uniform views from making the legend hop, while an empty candidate still
+  always beats an occupied one. Explicit locations, anchors, and polar legends
+  remain fixed. ([#496](https://github.com/reflex-dev/xy/issues/496))
+
+### Bug Fixes
+
+- Funnel labels no longer overlap on short vertical charts. Value labels sit
+  at the stage centers and drop-off labels at the boundaries between them, so
+  the two ladders interleave at half the stage pitch; both were budgeted
+  against a whole one, and every pitch between one and two line heights piled
+  them onto each other. The label ladder's plot-size estimate was also
+  optimistic — it scaled the chart height by a fraction, while the title band,
+  tick labels and margins actually cost a roughly fixed ~90px, so it claimed
+  153px of a real 92px plot at height 180 and placed labels that could not
+  fit. Cramped funnels now drop the derived drop-off percentage rather than
+  print it over the stage value; the tooltip and event payload still carry
+  every number, and roomy charts are unchanged. ([#481](https://github.com/reflex-dev/xy/issues/481))
+- Bar hover tooltips no longer rewrite themselves and jump when the kernel's
+  exact pick reply lands. The reply's row now follows the bar's orientation
+  (band center on the position axis, value end on the value axis) and is mapped
+  through the same display-value path as the local readout, so the refinement is
+  invisible instead of swapping a category label for its code and dragging the
+  anchor off the cursor. ([#499](https://github.com/reflex-dev/xy/issues/499))
+- Charts left running under GPU pressure no longer flicker blank or stay gone
+  until a page reload. Context-restore retries used to clear the presentation
+  canvas before every rebuild attempt, so each transient failure wiped the last
+  drawn frame; the canvas now resizes only when its dimensions actually change,
+  keeping the last good frame on screen until a rebuild succeeds. And when a
+  context stays "live" while every rebuild against it fails (a wedged driver),
+  three consecutive failures now recycle the shared WebGL surface — rebuilding
+  every chart on a fresh context, the in-page equivalent of the reload that was
+  previously the only escape. A genuine context loss — including one arriving
+  while a chart is still mid-retry from an earlier failure — resets that
+  escalation counter, so ordinary loss/restore churn keeps taking cheap
+  same-context retries. ([#501](https://github.com/reflex-dev/xy/issues/501))
+- Charts no longer come back blank after the shared WebGL context budget
+  released them while their tab was hidden. A released chart used to revive with
+  `restoreContext()` on the same canvas, and Chrome can restore that context
+  fully healthy — draws, `readPixels`, and picking all succeed — while never
+  presenting the canvas element again, so the data layer stayed invisible under
+  intact axes until a page reload. Governed releases now re-acquire the way a
+  real eviction does: on a fresh canvas element, rebuilt from the retained spec
+  and payload.
+  Gestures follow the chart onto that fresh canvas: wheel zoom, drag, and hover
+  read their geometry from the live canvas rather than the one they were first
+  bound to, which previously sent a zoom after any context rebuild to infinity. ([#503](https://github.com/reflex-dev/xy/issues/503))
+
+### Miscellaneous
+
+- Releases are now driven by `CHANGELOG.md` instead of by a hand-cut git tag.
+  Contributors add a [towncrier](https://towncrier.readthedocs.io/) news fragment
+  under `news/` (`make news NAME=1234.feature.md`), the *Dispatch release*
+  workflow materializes the pending fragments into a version section, and merging
+  that pull request publishes: the release matrix builds every wheel, the sdist
+  and the runtime-verified PyEmscripten wheel, a human approves the single
+  credentialed upload job, and only a successful upload creates the tag and the
+  GitHub release. `CHANGELOG.md` is generated from that point on — version
+  headings are no longer written by hand. ([#498](https://github.com/reflex-dev/xy/issues/498))
+
+
+## v0.0.6 (2026-08-07)
 
 ### Added
 - The primary data-bound Reflex component API is now available. `@reflex_xy.data`
@@ -92,7 +244,7 @@ in the README).
   dependencies, including PostCSS, were updated to patched versions, with the
   associated Python and JavaScript lockfiles refreshed.
 
-## [0.0.5] - 2026-07-31
+## v0.0.5 (2026-07-31)
 
 ### Added
 - Reflex integration is now bundled in the `xy` distribution and installed as
@@ -267,7 +419,7 @@ in the README).
   `set_transform` move the whole patch. Previously they reached only the fill,
   and a hidden patch still drew its outline.
 
-## [0.0.4] - 2026-07-27
+## v0.0.4 (2026-07-27)
 
 ### Added
 - Notebook display-host resolution (`spec/design/reflex-shaped-api.md` §3.3):
@@ -494,7 +646,7 @@ in the README).
   every colormap had ≤ 11 stops; a 256-stop ramp sits exactly at that limit, so
   the index is now `int32`.
 
-## [0.0.3] - 2026-07-24
+## v0.0.3 (2026-07-24)
 
 ### Changed
 - The runtime-verified WebAssembly wheel now targets the standardized PEP 783
@@ -508,7 +660,7 @@ in the README).
   `libxy_core.so`, the filename Pyodide's dynamic loader expects, even when
   cibuildwheel runs on a macOS host.
 
-## [0.0.2] - 2026-07-24
+## v0.0.2 (2026-07-24)
 
 ### Changed
 - The distribution version is derived from git tags (uv-dynamic-versioning)
@@ -1064,7 +1216,7 @@ in the README).
 - `XY_FORCE_FALLBACK` environment switch and the pure-NumPy kernel
   backend (`xy/_fallback.py`).
 
-## [0.0.1] — 2026-07-16
+## v0.0.1 (2026-07-16)
 
 Initial development snapshot: line/scatter/area/histogram/bar/heatmap chart
 families, binary columnar transport, WebGL2 rendering, M4 decimation, density

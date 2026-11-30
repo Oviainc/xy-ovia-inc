@@ -314,9 +314,58 @@ xy.y_axis(show=False, grid=True)            # horizontal guides only
 xy.x_axis(line=False, ticks=False, style={"grid_color": "#1e293b"})
 ```
 
-The switches control what is *painted*, not the layout: the plot rect is
-unchanged, because the gutters are reserved by `padding`. An edge-to-edge
-sparkline is `show=False` **plus** `padding=0`.
+The switches control what is *painted*, and layout follows the paint: an axis
+with nothing left to draw reserves nothing, so its automatic gutter collapses
+on every side. Authored `padding` is untouched — it is a floor the switches
+never lower — so an edge-to-edge sparkline is still `show=False` **plus**
+`padding=0`, and with no `padding` the label-aware defaults below continue to
+apply. Every renderer decides this the same way, from the compiled paint
+rather than from a flag: a transparent tick-label paint, or a
+`tick_label_strategy` of `"none"` or `"off"`, claims no tick-label room. The
+axis title is reserved separately and answers to `label_color` alone, so an
+opaque title over switched-off ticks keeps the band it is drawn in — unless it
+is not drawn at all, which is the case for `tick_label_strategy="none"` (which
+suppresses the title too, where `"off"` keeps it) and for an `inside_*`
+`label_position` (drawn over the plot, so it needs no band). A title that *is*
+drawn reserves the band it is drawn in, measured: the automatic gutters are a
+floor for ordinary text, not a ceiling the title is clipped against. Outward
+tick marks answer to no text paint at all, so an axis whose labels are switched
+off while its `tick_length` still draws marks keeps its band for them. The two
+tick tiers are reserved independently, because they are drawn independently:
+the major tier is drawn for the computed ticks, on every `tick_sides`, in
+`style`'s `tick_color`, while the minor tier is drawn only for the positions
+`minor_tick_values` supplies, on `side` alone, in `minor_style`'s own
+`tick_color`. So a `minor_style` with no `minor_tick_values` paints nothing
+and claims nothing; a minor tier with values claims its reach whatever the
+major tier's paint says; and an axis whose `tick_sides` send its major marks
+to the opposite edge still keeps the band its minor marks are drawn in. Each
+side is measured from the original axis: minor marks never inherit another
+side merely because that side's text is being measured. Right-facing marks
+reserve the right gutter and colorbar clearance even on a left-side axis.
+Hidden top axes contribute no automatic top band, just as hidden bottom axes
+contribute no bottom band. Only the primary `x` and `y` axes have a minor tier:
+a named axis draws its major
+marks and stops, so it reserves for those and never for a minor tier it will
+not paint.
+
+Browser layout starts after the styled chart root is created, so named CSS
+colors, alpha colors, and inherited or root-authored CSS variables resolve
+against the chart on the initial frame. A chart constructed while detached
+re-measures its paint-dependent gutters when it first connects, alongside theme
+healing. Canvas geometry, legend bounds, and other positioned chrome are updated
+before rendering, including before the shared GL host chooses its presentation
+extent. This also applies to fixed-size charts, which need no resize event to
+finish connection-time layout. The shared `_applyLayout` routine handles this
+remeasurement, resize, and streaming changes to outside-legend placement, so
+all three paths update the canvas and positioned chrome together. Connected
+charts also remeasure these gutters on `refreshTheme()` and automatic theme
+changes: revealing an axis title or tick paint reserves its room, and hiding
+it releases that room before the refreshed frame is drawn. Relative slot font
+sizes are resolved again before this measurement, so a theme font change and
+a paint-visibility change share the same refreshed layout. During WebGL context
+loss, theme refreshes leave the retained frame and canvas dimensions untouched.
+The pending theme and its gutter measurements are applied on the first drawable
+frame, before the shared host selects its presentation extent.
 
 ### Plot rectangle and chrome reservations
 
@@ -432,7 +481,11 @@ Two asymmetries are deliberate, not oversights:
   plot-relative (`plot-right + 40`) rather than to a canvas inset, so widening
   only the static exporters' right gutter would move their title away from the
   browser's. Unusually wide right-side tick labels can therefore still meet
-  their axis title, in every renderer alike.
+  their axis title, in every renderer alike. The flat *width* is what this
+  fixes; whether the gutter is reserved at all still answers to the paint, as
+  the left gutter does — an axis whose text is switched off holds none of what
+  the gutter exists for and claims none of it, in the browser and the exporters
+  alike.
 - **Only a spec-authored `padding` reaches the browser.** `layout()` is a Python
   function; a chart rendered live with `padding=None` gets ChartView's own
   `46/62` default, not the measured floor. The pyplot shim closes that gap on the
@@ -627,7 +680,139 @@ placeholder.
 `xy.legend(loc=...)` places the legend against the plot rectangle by name
 (`"upper right"`, `"lower left"`, `"center"`, …). The box is inset 6 px from the
 named edge and kept inside the plot rectangle — static export clamps it there
-explicitly — so `loc` alone can never paint a legend outside the axes.
+explicitly — so an in-plot name can never paint a legend outside the axes. The
+one exception is `"outside top"`, below, which places the legend in a band of
+its own above the axes.
+
+#### `loc="outside top"` — a legend band that never covers data
+
+Every in-plot location, `"best"` included, covers marks whenever no corner of
+the plot is empty: stacked areas, many series, and bars that reach the axis
+maximum (`examples/legend_overlap/`). `loc="outside top"` instead reserves a
+band **between the title and the plot**, and the plot shrinks by the band's
+height plus an 8 px gap (`_OUTSIDE_LEGEND_GAP` / `OUTSIDE_LEGEND_GAP`). TanStack
+Charts and Chart.js default to a legend above the plot; Recharts (below) and
+Vega-Lite (right) also keep their default legends outside it.
+
+- **Spelling.** `"outside top"` is canonical. Matplotlib's figure-legend
+  `"outside upper center"` and the usual case, separator, `top`/`upper` and
+  word-order variants are accepted and **stored as `"outside top"`**, unlike the
+  in-plot names, whose spelling is preserved: every renderer matches locations
+  by token, and `outside upper center` must never be read as the in-plot
+  `upper center`. Other `outside …` sides are refused.
+- **Columns and rows.** Entries fill row-major, as in the in-plot grid. The band
+  uses the most columns whose natural widths fit the band width without
+  ellipsizing a label, and wraps the rest into rows; `ncols` is ignored. When
+  even one column of the widest label exceeds the band, the band falls back to
+  a single column, and that label ellipsizes (static) or wraps (browser) like
+  an oversized in-plot legend. The
+  padding it charges is the merged legend style — the `styles={"legend": ...}`
+  slot, then `xy.legend(style=...)` (`legend_options_with_slot` /
+  `xyLegendBandStyle`) — and the static layout keeps that count rather than
+  re-applying the in-plot minimum column width. Both
+  renderers compute the count from the shared DejaVu advance table
+  (`_legend_band_columns` / `xyLegendBandColumns`), so the browser and every
+  export wrap the same entries into the same rows. The one known divergence:
+  the browser reserves a full em for every non-ASCII character, where Python
+  measures the few the atlas carries, so a non-ASCII label can use one column
+  fewer in the browser — the safe direction.
+- **Width.** The band is sized at the title's wrap width (the authored or
+  default gutters, `_title_wrap_width` / `_titleWrapWidth`), for the same reason
+  the title is: the final plot width depends on the plot height, which depends
+  on this band. The box is centered over the plot like the title, then kept
+  inside the band.
+- **Height cap.** The box is at most 30% of the chart height
+  (`_OUTSIDE_LEGEND_MAX_FRACTION` / `OUTSIDE_LEGEND_MAX_FRACTION`), and never
+  less than its title plus one row. Uncapped, a dozen long one-column rows on a
+  small card claimed more than the canvas and pushed the plot off its bottom
+  edge. Past the cap, static export drops the rows that do not fit (a file
+  cannot scroll) and the browser scrolls the box, as both already do for an
+  oversized in-plot legend.
+- **Height budget.** Above both of those, the box never takes more than the
+  chart height leaves after the margins, the title, the top and bottom axis
+  rooms, the 40 px plot floor and the 8 px gap (`_outside_legend_budget`, or
+  the inline `bandBudget` in `_layout`). This budget is a hard limit; the
+  one-row floor is not. The 30 % cap alone ignored the chrome that also claims
+  the height: a 320×100 chart reserved a 30 px band and ended its plot 10 px
+  below the canvas. On a card too short for one row, an explicit
+  `"outside top"` legend stays inside the budget instead of pushing the plot
+  off:
+  - Static export clips the box, frame included, to the budget, so it drops
+    rows (or all of them).
+  - The browser caps the box at the budget and scrolls it, as long as the
+    budget still covers the box's own padding and borders. A border-box cannot
+    render below that (a `padding: 2em` box needs 44 px). When the budget is
+    smaller, the client hides the box (`visibility: hidden`) rather than paint
+    it over the plot. A later layout with room restores the box's own
+    `visibility`, so an author's `visibility: hidden` stays hidden.
+
+  A band cut to nothing, whether clipped to zero or hidden, reserves no 8 px
+  gap either, so the plot sits where an in-plot legend would leave it. The
+  budget is first taken against the provisional axis rooms. If the measured
+  pass then grows them (a y title narrows the plot, so the x labels rotate or
+  stagger), the band shrinks by the shortfall before the plot rect is fixed
+  (`layout` / `_layout`). A chart too short for its own title and axes even
+  without a legend still overflows, as it does without the band.
+- **Height.** Static export reserves the formula height of the laid-out box (all
+  rows up to the cap). The browser reserves the **measured** height of the
+  live box, because the legend slot is author-stylable and a formula would
+  under-reserve a restyled legend; the first layout runs before the box exists,
+  so `_buildDom` lays out again once it can be measured, and a box that cannot
+  be measured (a detached chart) falls back to the formula until the first
+  connected frame (`_healStaleTheme`) measures it and lays out again
+  (`_applyLayout`). The two heights
+  therefore differ by the browser's own padding and line height (a few px), as
+  in-plot legends already do; the row and column structure does not.
+- **Data updates.** A streaming append re-resolves `best`, so its payload can
+  move the legend into or out of the band. The mounted chart rebuilds the
+  legend and lays out again when the main legend crosses between in-plot and
+  `"outside top"` (`_syncOutsideLegendPlacement`, called from `_applyAppend`),
+  matching a fresh render of the same data. A move between in-plot corners
+  stays on the live best-placement path. While the WebGL context is lost, the
+  move waits: re-laying out resizes, and so clears, the canvases that still
+  show the last frame. The next drawable frame applies it
+  (`_flushOutsideLegendSync` in `_drawNow`), compared against the spec still
+  mounted.
+- **Title.** The band counts toward the room the title is lifted over
+  (`top_axis_room` / `_topAxisRoom`), exactly as the polar angular-label room
+  does, so the title sits above the band in every renderer.
+- **Exclusions.** Only the main, unanchored legend of a Cartesian chart claims
+  a band. An `anchor` is authored geometry the author owns; a polar legend keeps
+  its gutter beside the disc; a hidden legend or one with no rows reserves
+  nothing. `auto_loc` is never emitted for it, so the live best-location pass
+  never moves it.
+- **Reached from `best`.** The band is also where the composition API's
+  `loc="best"` lands when every in-plot position covers marks (next section).
+- **Static clipping.** `legend_clip_rect` unions the band with the plot rect,
+  as it does the polar gutter, so the SVG and raster clips keep the legend.
+
+For an **unanchored Cartesian** legend, `loc="best"` requests automatic
+placement. Payload build measures the static legend footprint, scores the nine
+standard in-plot locations against the emitted mark geometry, and records a
+concrete `loc` as the static decision and safe first-paint fallback. The payload
+also records `auto_loc: "best"`, allowing the live browser to refine that choice
+from the pixels it actually rendered on its first settled draw, after a
+responsive resize, or after a settled view change. A concrete named `loc` is
+exact and never moves automatically.
+
+**`best` leaves the plot when nothing inside is empty.** In the composition API,
+when every one of the nine in-plot candidates scores above zero — no corner,
+edge or center position is free of marks — `best` resolves to `"outside top"`
+(below) instead of the least-bad corner, because that corner still hides data.
+It does so only if the band would hold at least one legend row plus the 8 px
+gap (`_OUTSIDE_LEGEND_GAP`) above a 40 px plot (`_band_holds_a_row`). On a card shorter than that, a band could only clip
+the legend, so `best` keeps the least-bad corner.
+This is the case of the reported builder chart: stacked bars that reach the axis
+maximum cover every candidate, and `best` used to settle on `upper right`, over
+the bars. The payload then ships `loc: "outside top"` without `auto_loc`, so the
+decision is exact: the live pass refines only among in-plot positions and never
+moves a band legend back inside, nor moves an in-plot legend out — switching
+would shrink or regrow the plot after a pan, zoom or resize. The inside/outside
+choice is therefore made when the payload is built (and again by a static export
+at a different size). The opt-in is the `auto_outside: "top"` legend option the
+composition API sets for an unanchored `best`; the `pyplot` shim never sets it,
+so `plt.legend(loc="best")` keeps Matplotlib's in-plot-only behavior. Anchored
+and polar legends never move outside.
 
 `xy.legend(anchor=...)` replaces that bounded, name-only placement with explicit
 geometry, mirroring Matplotlib's `bbox_to_anchor`; the `pyplot` shim maps
@@ -657,10 +842,17 @@ the plot's upper-left corner, seating the legend entirely above the axes.
 
 An anchored legend is **not** clamped into the plot rectangle: the 6 px inset and
 the containment clamp are both skipped and the coordinates are honored literally.
-Reserving room for a legend placed outside the axes is therefore the caller's
-job. The composition API performs no automatic padding reservation — only the
-`pyplot` shim widens its own chart padding when `bbox_to_anchor` pushes the
-legend past an edge.
+Reserving room for an *anchored* legend placed outside the axes is therefore the
+caller's job. The composition API performs no automatic padding reservation for
+anchors — only the `pyplot` shim widens its own chart padding when
+`bbox_to_anchor` pushes the legend past an edge. For a legend above the plot
+with its room reserved automatically, use `loc="outside top"` instead.
+
+An `anchor` is authored geometry and always bypasses live best-location
+scoring. Polar legends likewise keep their polar gutter placement; automatic
+re-scoring is a Cartesian in-plot behavior only. Supplying either one therefore
+omits `auto_loc`, even if Python had to settle a `"best"` spelling to a concrete
+location for the initial render.
 
 In the browser the legend is a DOM overlay above the marks canvas, positioned
 through the private `--xy-legend-left` / `--xy-legend-top` custom properties and
@@ -1369,8 +1561,9 @@ Full contract and enforcement: [export.md](export.md) § 9 and
 ### Legend placement
 
 `xy.legend(loc=...)` takes Matplotlib's vocabulary — `"upper right"`,
-`"lower left"`, `"center"`, `"upper center"`, and so on — plus `"best"`.
-Spellings that are unambiguous are normalized rather than refused: case and
+`"lower left"`, `"center"`, `"upper center"`, and so on — plus `"best"` and
+`"outside top"` (the reserved band above the plot; see *Legend placement — `loc`
+and `anchor`* above). Spellings that are unambiguous are normalized rather than refused: case and
 whitespace are free, `-`/`_` work as separators, either word order is accepted,
 `"right"`/`"left"` alone mean the centered edges, and **`top`/`bottom` are
 accepted for `upper`/`lower`** — the CSS and Plotly spelling, and the one XY's
@@ -1381,27 +1574,74 @@ an unrecognized string never failed; it landed somewhere. `"northeast"` and
 `"best"` came out dead center, on top of the data, and `"top left"` came out
 *center*-left — which is what the facets-and-layers docs page was rendering.
 
-`"best"` scores each candidate box by the fraction of sampled marks inside it
-and keeps the least occupied, preferring the earlier candidate on a near-tie —
-Matplotlib's rule. It resolves **once, at payload-build time**
-(`xy._legendfit`), so the client and the two static writers all receive a
-settled location and cannot disagree about it (§28).
+For an unanchored Cartesian legend, `loc="best"` means **automatic**. The
+compatible `loc=None` default remains fixed at upper right. Python first records
+a concrete static decision and first-paint fallback, then adds the separate
+`auto_loc="best"` intent for the live renderer. Concrete named locations,
+anchored legends, and polar legends omit that intent and are never moved by the
+browser. When no in-plot candidate is empty, the composition API's `best`
+resolves to the `"outside top"` band and omits `auto_loc` (see *`best` leaves
+the plot when nothing inside is empty* above); pyplot's `best` never does.
 
-The sampling is normative, because a different stride would place the legend
-somewhere else (§28):
+The initial Python pass (`xy._legendfit`) scores the **measured** box returned by
+the same `_legend_layout` used for static export, including its title, columns,
+font-relative row metrics, and 6 px plot inset. It reads the geometry already
+emitted for rendering, projects it through the displayed axis scale and
+direction, and accounts for the shape that can actually overlap the box:
 
-| | |
-| --- | --- |
-| Series stride | a series longer than **4096** points is strided to 4096 *before* the finite scan, so the common path costs O(1) in the series length. That is a fast path, not a bound: if the 4096-point sample holds no finite pair, the full array is scanned instead, so a mostly-NaN series is still scored rather than silently dropped from placement. Worst case is therefore O(n), once, at build time. |
-| Finite cap | at most **512** finite points per series, evenly strided. |
-| Coordinate space | **display** space: the axis's `log`/`symlog` transform is applied first, so occupancy is measured where the marks are drawn. |
-| Off-plot marks | **dropped, not clamped.** Every renderer clips them, so folding them onto an edge would guard a corner the viewer sees as empty. |
-| Candidate order | the nine Matplotlib candidates, corners first, then mid-edges, then center. |
-| Near-tie band | boxes within **0.02** mean occupancy count as tied, and the earliest candidate wins — Matplotlib's integer badness ties on near-equal boxes, and a continuous metric would otherwise let sub-percent sampling noise override that order. |
+- lines contribute emitted vertices and segment crossings, including a visible
+  crossing whose endpoints lie outside the candidate;
+- areas contribute the covered area of their emitted top-and-baseline polygon,
+  so a thin sliver scores below a nearly full box;
+- scatter contributes marker extents rather than point centers alone;
+- density scatter contributes occupied cells from its bounded grid;
+- bar, column, and histogram marks contribute their full emitted rectangles;
+  and
+- rules, bands, arrows, text, labels, callouts, and other annotations contribute
+  their visible anchors, spans, paths, or estimated boxes.
 
-Density and heatmap tiers are not sampled: a trace with no `x`/`y` column pair
-contributes no occupancy, and a chart with no scorable series falls back to
+The production pass never performs a second scan of canonical mark rows. Direct
+scatter and rectangular marks use at most **4096** deterministically selected
+emitted entries; density uses its at-most **512 × 384** grid; and large
+line/area paths use their view-width-bounded M4 output, preserving extrema that
+an unrelated stride could miss. Direct line/area paths are already capped by
+the direct-tier threshold. Geometry is evaluated in display space (`linear`,
+`log`, or `symlog`) and clipped against the visible plot, while off-view line
+endpoints remain available to detect a segment crossing. A private raw-geometry
+fallback, used only when no emitted columns are available, caps paths at 1024
+entries. With no visible usable geometry the initial location is
 `"upper right"`.
+
+The nine candidates, in deterministic preference and tie-break order, are
+`"upper right"`, `"upper left"`, `"lower left"`, `"lower right"`,
+`"center right"`, `"center left"`, `"lower center"`, `"upper center"`, and
+`"center"`. The initial Python/static decision and the browser's first settled
+live decision choose the exact minimum score; only an exact tie reaches this
+canonical order. The order is therefore part of the placement contract: an
+empty or symmetric plot always chooses the same box.
+
+After layout, the browser measures the real DOM legend footprint and scores a
+fixed **96 × 72** occupancy raster made from the rendered marks and annotation
+overlay, plus visible annotation-label boxes and any fixed legend boxes. This
+is bounded by rendered pixels rather than canonical row count, so direct,
+decimated, and density tiers have the same fixed placement cost. A responsive
+resize remeasures and re-scores the box. Pan/zoom and programmatic view changes
+keep the last answer throughout update and transition frames, then re-score
+once the view has settled; a moving legend never chases the data during a
+gesture. Legend toggles and settled data/LOD replacements likewise dirty one
+bounded re-score. Once the browser has a settled live winner, these re-scores
+are hysteretic: the current location stays unless the best challenger lowers
+the normalized occupied fraction by at least **0.05** (5 percentage points).
+An empty challenger always beats an occupied current box, even when the
+improvement is smaller than that threshold. This prevents near-uniform rasters
+from making the legend hop after each settle while preserving clear-corner
+wins; exact-minimum and canonical-tie selection still govern the first live
+decision.
+
+Static export keeps the initial concrete choice when its dimensions are
+unchanged (including pyplot's more detailed compatibility scorer). When an
+export overrides width or height, SVG and raster remeasure the box and re-score
+the same emitted columns against the final layout before painting.
 
 ## Static export
 
