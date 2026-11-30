@@ -48,7 +48,7 @@ Documentation only. Upstream code and content are unchanged from the fork point,
 
 ## Sync status
 
-Behind upstream, by design of this pass. This fork carries the August 17, 2026 snapshot (tip commit f23f662) plus documentation commits of our own (November 4, 2026, replaced and expanded November 27, 2026). A cross-repository compare at this pass records the fork as diverged, ahead by 1 documentation commit and behind by 45 commits, at merge base f23f662, with upstream HEAD 8057dfe pushed November 16, 2026. No sync was applied in this pass, and a reviewed sync is recommended for Ja when the data shelf needs a current upstream base.
+Current with upstream. This fork carries the August 17, 2026 snapshot (tip commit f23f662) plus documentation commits of our own (November 4, 2026, replaced and expanded November 27, 2026). At that pass the fork stood behind upstream by 45 commits. On November 30, 2026 the fork was synced to upstream and now stands at 0 behind, with the Ovia header preserved through the sync. Later drift is handled by the standing rotation.
 
 ## Related repositories
 
